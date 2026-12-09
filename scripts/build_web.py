@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the static website for the recipe book.
 
-Every LaTeX file in ``TeX_files/`` is converted to its own HTML page with
+Every LaTeX file in ``recipes/`` is converted to its own HTML page with
 pandoc.  The index page lists the recipes in the order in which they are
 included in ``main.tex``.
 
@@ -40,7 +40,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-TEX_DIR = ROOT / "TeX_files"
+TEX_DIR = ROOT / "recipes"
 WEB_DIR = ROOT / "web"
 OUT_DIR = ROOT / "docs"
 MAIN_TEX = ROOT / "main.tex"
@@ -222,8 +222,8 @@ def included_recipe_names() -> list[str]:
 
     for raw in INCLUDE_RE.findall(text):
         raw_path = raw.strip().replace("\\", "/")
-        # main.tex also inputs preamble.tex; only TeX_files/ entries are recipes.
-        if "TeX_files/" not in raw_path:
+        # main.tex also inputs preamble.tex; only files under recipes/ are recipes.
+        if Path(raw_path).parts[0] != TEX_DIR.name:
             continue
         name = Path(raw_path).name
         if not name.endswith(".tex"):
@@ -243,7 +243,7 @@ def included_recipe_names() -> list[str]:
         raise BuildError(
             "recipe file(s) not included in main.tex: "
             + ", ".join(orphans)
-            + "\nAdd \\include{./TeX_files/<name>} to main.tex."
+            + f"\nAdd \\include{{./{TEX_DIR.name}/<name>}} to main.tex."
         )
 
     if not ordered:

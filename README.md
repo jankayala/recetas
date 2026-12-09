@@ -1,7 +1,7 @@
 # Colección de recetas
 
 A recipe book written in LaTeX. Each recipe is a normal `.tex` file in
-`TeX_files/`, and the same source produces:
+`recipes/`, and the same source produces:
 
 - a printable PDF book (`main.pdf`)
 - a static website published to GitHub Pages
@@ -15,7 +15,7 @@ and publishes the site (including the PDF) when `main` is updated.
 ```text
 main.tex                     # book structure and included recipes
 preamble.tex                 # packages, title, author
-TeX_files/                   # one .tex file per recipe
+recipes/                     # one .tex file per recipe
 web/
   layout.html                # shared page shell for every HTML page
   style.css                  # site styling
@@ -48,7 +48,7 @@ Install pandoc with `winget install --id JohnMacFarlane.Pandoc` on Windows,
 
 ## Adding a recipe
 
-1. Create `TeX_files/my_recipe.tex`:
+1. Create `recipes/my_recipe.tex`:
 
    ```latex
    % !TeX spellcheck = es_ES
@@ -71,7 +71,7 @@ Install pandoc with `winget install --id JohnMacFarlane.Pandoc` on Windows,
 2. Add it to `main.tex` in the desired order:
 
    ```latex
-   \include{./TeX_files/my_recipe}
+   \include{./recipes/my_recipe}
    ```
 
 3. Run `python scripts/build.py`, then commit and push.
@@ -96,7 +96,7 @@ macros in a recipe body will not survive conversion.
 
 The web build refuses to run if:
 
-- a file in `TeX_files/` is not included in `main.tex`
+- a file in `recipes/` is not included in `main.tex`
 - an `\include` in `main.tex` points to a missing file
 - a recipe does not contain exactly one `\chapter{...}`
 - two recipes have the same title
