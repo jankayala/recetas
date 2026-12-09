@@ -1,0 +1,25 @@
+# LaTeX build artifacts
+*.aux
+*.log
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+*.nav
+*.snm
+*.vrb
+*.run.xml
+
+# Generated website (built in CI and by scripts/build_web.py)
+/docs/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editor files
+.DS_Store
+Thumbs.db

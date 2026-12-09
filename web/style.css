@@ -1,0 +1,381 @@
+:root {
+  --bg: #fbf7f0;
+  --paper: #fffdf9;
+  --ink: #2b2118;
+  --muted: #7a6a58;
+  --accent: #b4552d;
+  --accent-dark: #8f3f1f;
+  --line: #e7dccd;
+  --shadow: 0 1px 2px rgba(43, 33, 24, 0.06), 0 10px 30px rgba(43, 33, 24, 0.07);
+  --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 400px at 50% -10%, #fff9ee 0%, transparent 70%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 1.06rem;
+  line-height: 1.65;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+}
+
+.site {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 0 1.25rem 4rem;
+}
+
+/* Header ------------------------------------------------------------------ */
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  padding: 1.35rem 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 2.5rem;
+}
+
+.brand {
+  font-family: var(--sans);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand:hover {
+  color: var(--accent-dark);
+}
+
+.site-nav {
+  display: flex;
+  gap: 1.25rem;
+  font-family: var(--sans);
+  font-size: 0.9rem;
+}
+
+.site-nav a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.site-nav a:hover {
+  color: var(--accent-dark);
+}
+
+/* Page card --------------------------------------------------------------- */
+
+main {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 2.5rem clamp(1.25rem, 4vw, 3.5rem);
+}
+
+main h1 {
+  font-size: clamp(1.9rem, 4vw, 2.6rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.5rem;
+}
+
+main h1 + p {
+  color: var(--muted);
+}
+
+main h2 {
+  font-family: var(--sans);
+  font-size: 1.02rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--accent-dark);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.35rem;
+  margin: 2.25rem 0 1rem;
+}
+
+main h3 {
+  font-size: 1.15rem;
+  margin: 1.75rem 0 0.5rem;
+}
+
+main p {
+  margin: 0.85rem 0;
+}
+
+main a {
+  color: var(--accent-dark);
+}
+
+/* Ingredient lists (the first list on a recipe page) ---------------------- */
+
+main > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.2rem 1.75rem;
+  padding-left: 1.25rem;
+  margin: 0.5rem 0 1.5rem;
+}
+
+main > ul li {
+  padding-left: 0.15rem;
+}
+
+main > ul li::marker {
+  color: var(--accent);
+}
+
+main ol,
+main ul ul {
+  padding-left: 1.5rem;
+}
+
+main li {
+  margin: 0.3rem 0;
+}
+
+/* Tables ------------------------------------------------------------------ */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25rem 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+thead th,
+tr:first-child th,
+tbody tr:first-child td {
+  font-family: var(--sans);
+  font-size: 0.88rem;
+  text-align: left;
+  color: var(--muted);
+  border-bottom: 2px solid var(--line);
+  padding: 0.5rem 0.65rem;
+}
+
+td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.45rem 0.65rem;
+  vertical-align: top;
+}
+
+tbody tr:hover {
+  background: #fdf7ec;
+}
+
+/* Home page --------------------------------------------------------------- */
+
+.hero {
+  text-align: center;
+  padding: 1rem 0 2.25rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 2rem;
+}
+
+.hero .eyebrow {
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 0.5rem;
+}
+
+.hero h1 {
+  font-size: clamp(2.2rem, 6vw, 3.4rem);
+  margin: 0 0 0.65rem;
+}
+
+.hero .tagline {
+  max-width: 34rem;
+  margin: 0 auto 1.5rem;
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+
+.hero .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.button {
+  display: inline-block;
+  font-family: var(--sans);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.7rem 1.25rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff !important;
+  border: 1px solid var(--accent);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.button:hover {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+  transform: translateY(-1px);
+}
+
+.button.secondary {
+  background: transparent;
+  color: var(--accent-dark) !important;
+  border-color: var(--line);
+}
+
+.button.secondary:hover {
+  background: #fdf7ec;
+  border-color: var(--accent);
+}
+
+.recipe-count {
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 1rem;
+}
+
+.recipe-grid {
+  list-style: none;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+
+.recipe-card {
+  margin: 0;
+}
+
+.recipe-card a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  height: 100%;
+  padding: 1.35rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffefa;
+  text-decoration: none;
+  color: var(--ink);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.recipe-card a:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px rgba(43, 33, 24, 0.09);
+  transform: translateY(-2px);
+}
+
+.recipe-lang {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.recipe-card h2 {
+  font-family: var(--serif);
+  font-size: 1.3rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.recipe-more {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* Footer ------------------------------------------------------------------ */
+
+.site-footer {
+  margin-top: 1.5rem;
+  font-family: var(--sans);
+  font-size: 0.9rem;
+}
+
+.site-footer a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.site-footer a:hover {
+  color: var(--accent-dark);
+}
+
+/* Print ------------------------------------------------------------------- */
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  .site {
+    max-width: none;
+    padding: 0;
+  }
+
+  .site-header,
+  .site-footer {
+    display: none;
+  }
+
+  main {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    font-size: 1rem;
+  }
+
+  main {
+    padding: 1.75rem 1.15rem;
+    border-radius: 12px;
+  }
+
+  .site-header {
+    margin-bottom: 1.5rem;
+  }
+}
