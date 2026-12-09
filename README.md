@@ -97,3 +97,9 @@ Install pandoc with `winget install --id JohnMacFarlane.Pandoc` on Windows,
 
 The site is published at `https://<user>.github.io/<repo>/`. The workflow
 uploads `docs/` as a Pages artifact, so the generated HTML is never committed.
+
+> **`Resource not accessible by integration`?** The workflow cannot create
+> the Pages site for you because `GITHUB_TOKEN` does not have admin
+> permissions. Enable Pages once in **Settings → Pages** (step 2 above), then
+> re-run the workflow. The workflow intentionally does not use
+> `enablement: true` for this reason.
