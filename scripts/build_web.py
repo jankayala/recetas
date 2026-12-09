@@ -3,7 +3,21 @@
 
 Every LaTeX file in ``TeX_files/`` is converted to its own HTML page with
 pandoc.  The index page lists the recipes in the order in which they are
-included in ``main.tex`` (any extra files are appended alphabetically).
+included in ``main.tex``.
+
+Recipes are validated before anything is written:
+
+* every recipe file must be included in ``main.tex``;
+* every ``\\include`` in ``main.tex`` must point to an existing file;
+* every recipe must contain exactly one ``\\chapter{...}``;
+* recipe titles must be unique.
+
+Optional metadata can be supplied in LaTeX comments::
+
+    % web-lang: en
+    % web-description: A short text for the index card and meta description.
+    % web-tags: pasta, italian, beef
+    % web-title: Override the chapter title (optional)
 
 The generated site is written to ``docs/``.  It is deliberately treated as a
 build artifact: the GitHub Actions workflow rebuilds it on every push.
@@ -20,17 +34,29 @@ import re
 import shutil
 import subprocess
 import sys
+import xml.sax.saxutils
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 TEX_DIR = ROOT / "TeX_files"
 WEB_DIR = ROOT / "web"
 OUT_DIR = ROOT / "docs"
 MAIN_TEX = ROOT / "main.tex"
+LAYOUT = WEB_DIR / "layout.html"
 
 SITE_NAME = "Colección de recetas"
+SITE_DESCRIPTION = (
+    "Un recetario escrito en LaTeX que se publica como libro PDF y como sitio web."
+)
 REPO_URL = "https://github.com/jankayala/recetas"
+DEFAULT_SITE_URL = "https://jankayala.github.io/recetas"
+SITE_URL = (os.environ.get("SITE_URL") or DEFAULT_SITE_URL).rstrip("/")
+BASE_PATH = urlparse(SITE_URL).path or "/"
+if not BASE_PATH.endswith("/"):
+    BASE_PATH += "/"
+
 PDF_NAME = "recetas.pdf"
 DEFAULT_LANG = "es"
 
@@ -43,12 +69,20 @@ LANGUAGES = {
     "pt": "Português",
 }
 
-CHAPTER_RE = re.compile(r"\\chapter\*?(?:\[[^\]]*\])?\{([^{}]*)\}")
-SPELLCHECK_RE = re.compile(r"%\s*!TeX\s+spellcheck\s*=\s*([A-Za-z]+)")
+CHAPTER_START_RE = re.compile(r"\\chapter\*?(?:\[[^\]]*\])?\{")
 INCLUDE_RE = re.compile(r"\\(?:include|input)\{([^}]+)\}")
+SPELLCHECK_RE = re.compile(r"%\s*!TeX\s+spellcheck\s*=\s*([A-Za-z]+)")
+META_RE = re.compile(
+    r"^\s*%\s*web-([a-z-]+)\s*:\s*(.*?)\s*$", re.IGNORECASE | re.MULTILINE
+)
+LANG_RE = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*")
 
-# Files that are referenced from recipes and should be copied next to the HTML.
+# Files referenced from recipes that should be copied next to the HTML pages.
 ASSET_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".pdf"}
+
+
+class BuildError(RuntimeError):
+    """A problem that should stop the build with a readable message."""
 
 
 @dataclass
@@ -56,6 +90,8 @@ class Recipe:
     path: Path
     title: str
     lang: str
+    description: str = ""
+    tags: tuple[str, ...] = ()
 
     @property
     def slug(self) -> str:
@@ -65,97 +101,269 @@ class Recipe:
     def output_name(self) -> str:
         return f"{self.slug}.html"
 
+    @property
+    def language_name(self) -> str:
+        primary = self.lang.split("-")[0].lower()
+        return LANGUAGES.get(primary, self.lang.upper())
+
 
 def find_pandoc() -> str:
     for candidate in (os.environ.get("PANDOC"), shutil.which("pandoc")):
-        if candidate:
+        if not candidate:
+            continue
+        if Path(candidate).is_file():
             return candidate
-    sys.exit(
+        resolved = shutil.which(candidate)
+        if resolved:
+            return resolved
+    raise BuildError(
         "pandoc was not found.\n"
         "Install it from https://pandoc.org/installing.html and make sure it "
         "is on your PATH (or set the PANDOC environment variable)."
     )
 
 
-def run(cmd: list[str]) -> None:
-    result = subprocess.run(cmd)
+def run_capture(cmd: list[str]) -> str:
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as exc:
+        raise BuildError(f"Could not run {cmd[0]}: {exc}") from exc
     if result.returncode != 0:
-        sys.exit(f"Command failed: {' '.join(cmd)}")
+        detail = (result.stderr or result.stdout).strip()
+        raise BuildError(f"Command failed: {' '.join(cmd)}\n{detail}")
+    if result.stderr.strip():
+        print(result.stderr.strip(), file=sys.stderr)
+    return result.stdout
+
+
+def write_text(path: Path, text: str) -> None:
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def extract_chapter_titles(text: str) -> list[str]:
+    """Extract chapter titles, allowing nested braces such as \\textbf{...}."""
+    titles: list[str] = []
+
+    for match in CHAPTER_START_RE.finditer(text):
+        depth = 1
+        index = match.end()
+        while index < len(text) and depth:
+            char = text[index]
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+            index += 1
+
+        if depth:
+            raise BuildError("unbalanced braces in a \\chapter{...} command")
+
+        titles.append(text[match.end() : index - 1])
+
+    return titles
+
+
+def parse_metadata(text: str) -> dict[str, str]:
+    return {
+        match.group(1).lower(): match.group(2).strip()
+        for match in META_RE.finditer(text)
+    }
 
 
 def load_recipe(path: Path) -> Recipe:
     text = path.read_text(encoding="utf-8")
+    metadata = parse_metadata(text)
 
-    title_match = CHAPTER_RE.search(text)
-    title = title_match.group(1).strip() if title_match else path.stem.replace("_", " ").title()
+    titles = extract_chapter_titles(text)
+    if len(titles) != 1:
+        raise BuildError(
+            f"{path.name}: expected exactly one \\chapter{{...}}, found {len(titles)}"
+        )
 
-    lang_match = SPELLCHECK_RE.search(text)
-    lang = lang_match.group(1)[:2].lower() if lang_match else DEFAULT_LANG
+    title = metadata.get("title") or titles[0].strip()
+    if not title:
+        raise BuildError(f"{path.name}: recipe title is empty")
 
-    return Recipe(path=path, title=title, lang=lang)
+    spellcheck = SPELLCHECK_RE.search(text)
+    lang = (
+        metadata.get("lang")
+        or (spellcheck.group(1)[:2].lower() if spellcheck else DEFAULT_LANG)
+    ).strip()
+    if not LANG_RE.fullmatch(lang):
+        raise BuildError(f"{path.name}: invalid web language '{lang}'")
+
+    tags = tuple(
+        tag.strip() for tag in metadata.get("tags", "").split(",") if tag.strip()
+    )
+
+    return Recipe(
+        path=path,
+        title=title,
+        lang=lang,
+        description=metadata.get("description", ""),
+        tags=tags,
+    )
+
+
+def included_recipe_names() -> list[str]:
+    """Return recipe names in main.tex order and validate the include list."""
+    if not MAIN_TEX.exists():
+        raise BuildError(f"book entry point not found: {MAIN_TEX}")
+
+    text = MAIN_TEX.read_text(encoding="utf-8")
+    ordered: list[str] = []
+
+    for raw in INCLUDE_RE.findall(text):
+        raw_path = raw.strip().replace("\\", "/")
+        # main.tex also inputs preamble.tex; only TeX_files/ entries are recipes.
+        if "TeX_files/" not in raw_path:
+            continue
+        name = Path(raw_path).name
+        if not name.endswith(".tex"):
+            name += ".tex"
+        if name not in ordered:
+            ordered.append(name)
+
+    all_names = sorted(path.name for path in TEX_DIR.glob("*.tex"))
+    missing = [name for name in ordered if not (TEX_DIR / name).exists()]
+    if missing:
+        raise BuildError(
+            "main.tex includes missing recipe file(s): " + ", ".join(missing)
+        )
+
+    orphans = [name for name in all_names if name not in ordered]
+    if orphans:
+        raise BuildError(
+            "recipe file(s) not included in main.tex: "
+            + ", ".join(orphans)
+            + "\nAdd \\include{./TeX_files/<name>} to main.tex."
+        )
+
+    if not ordered:
+        raise BuildError(f"no recipes found in {TEX_DIR}")
+
+    return ordered
 
 
 def included_recipes() -> list[Recipe]:
-    """Return recipes in book order, then any files not included in main.tex."""
-    ordered: list[str] = []
+    recipes = [load_recipe(TEX_DIR / name) for name in included_recipe_names()]
 
-    if MAIN_TEX.exists():
-        text = MAIN_TEX.read_text(encoding="utf-8")
-        for raw in INCLUDE_RE.findall(text):
-            name = Path(raw.strip().replace("\\", "/")).name
-            if not name.endswith(".tex"):
-                name += ".tex"
-            if (TEX_DIR / name).exists() and name not in ordered:
-                ordered.append(name)
+    seen: dict[str, str] = {}
+    for recipe in recipes:
+        key = recipe.title.casefold()
+        if key in seen:
+            raise BuildError(
+                f"duplicate recipe title '{recipe.title}' in "
+                f"{seen[key]} and {recipe.path.name}"
+            )
+        seen[key] = recipe.path.name
 
-    all_names = sorted(path.name for path in TEX_DIR.glob("*.tex"))
-    ordered.extend(name for name in all_names if name not in ordered)
-
-    return [load_recipe(TEX_DIR / name) for name in ordered]
+    return recipes
 
 
-def convert_recipe(pandoc: str, recipe: Recipe, pdf_available: bool) -> None:
-    cmd = [
-        pandoc,
-        str(recipe.path),
-        "--from",
-        "latex",
-        "--to",
-        "html5",
-        "--standalone",
-        "--template",
-        str(WEB_DIR / "template.html"),
-        "--css",
-        "style.css",
-        "--mathjax",
-        "--metadata",
-        f"title={recipe.title}",
-        "--metadata",
-        f"lang={recipe.lang}",
-        "--metadata",
-        f"repo={REPO_URL}",
-        "--output",
-        str(OUT_DIR / recipe.output_name),
-    ]
-    if pdf_available:
-        cmd += ["--metadata", f"pdf={PDF_NAME}"]
+def render_page(
+    layout: str,
+    *,
+    title: str,
+    lang: str,
+    description: str,
+    body: str,
+    root: str = "",
+    main_class: str = "",
+    footer: bool = True,
+    pdf_available: bool = False,
+) -> str:
+    pdf_link = (
+        f'<a href="{root}{PDF_NAME}">Libro PDF</a>' if pdf_available else ""
+    )
+    main_class_attr = f' class="{main_class}"' if main_class else ""
 
-    run(cmd)
+    if footer:
+        footer_html = (
+            '    <footer class="site-footer">\n'
+            f'      <a href="{root}index.html">← Todas las recetas</a>\n'
+            "    </footer>"
+        )
+    else:
+        footer_html = ""
+
+    replacements = {
+        "{{LANG}}": lang,
+        "{{TITLE}}": html.escape(title),
+        "{{DESCRIPTION}}": html.escape(description, quote=True),
+        "{{SITE_NAME}}": SITE_NAME,
+        "{{REPO_URL}}": REPO_URL,
+        "{{ROOT}}": root,
+        "{{PDF_LINK}}": pdf_link,
+        "{{MAIN_CLASS}}": main_class_attr,
+        "{{FOOTER}}": footer_html,
+    }
+    for placeholder, value in replacements.items():
+        layout = layout.replace(placeholder, value)
+
+    # Replace the body last so placeholders inside recipe text are not expanded.
+    return layout.replace("{{BODY}}", body)
+
+
+def build_recipe_page(
+    pandoc: str, recipe: Recipe, layout: str, pdf_available: bool
+) -> None:
+    body = run_capture(
+        [
+            pandoc,
+            str(recipe.path),
+            "--from",
+            "latex",
+            "--to",
+            "html5",
+            "--mathjax",
+            "--wrap=none",
+        ]
+    )
+
+    page = render_page(
+        layout,
+        title=f"{recipe.title} · {SITE_NAME}",
+        lang=recipe.lang,
+        description=recipe.description or f"{recipe.title} — receta.",
+        body=body,
+        pdf_available=pdf_available,
+    )
+    write_text(OUT_DIR / recipe.output_name, page)
 
 
 def build_index_body(recipes: list[Recipe], pdf_available: bool) -> str:
-    cards = []
+    cards: list[str] = []
+
     for recipe in recipes:
-        lang_name = LANGUAGES.get(recipe.lang, recipe.lang.upper())
-        cards.append(
-            '        <li class="recipe-card">\n'
-            f'          <a href="{html.escape(recipe.output_name)}">\n'
-            f'            <span class="recipe-lang">{html.escape(lang_name)}</span>\n'
-            f'            <h2>{html.escape(recipe.title)}</h2>\n'
-            '            <span class="recipe-more">Ver receta →</span>\n'
-            "          </a>\n"
-            "        </li>"
+        card = [
+            '        <li class="recipe-card">',
+            f'          <a href="{html.escape(recipe.output_name)}">',
+            f'            <span class="recipe-lang">{html.escape(recipe.language_name)}</span>',
+            f"            <h2>{html.escape(recipe.title)}</h2>",
+        ]
+        if recipe.description:
+            card.append(
+                f'            <p class="recipe-description">{html.escape(recipe.description)}</p>'
+            )
+        if recipe.tags:
+            tags = "".join(f"<span>{html.escape(tag)}</span>" for tag in recipe.tags)
+            card.append(f'            <span class="recipe-tags">{tags}</span>')
+        card.extend(
+            [
+                '            <span class="recipe-more">Ver receta →</span>',
+                "          </a>",
+                "        </li>",
+            ]
         )
+        cards.append("\n".join(card))
 
     actions = []
     if pdf_available:
@@ -173,8 +381,7 @@ def build_index_body(recipes: list[Recipe], pdf_available: bool) -> str:
         '      <section class="hero">\n'
         '        <p class="eyebrow">Recetario</p>\n'
         f"        <h1>{SITE_NAME}</h1>\n"
-        '        <p class="tagline">Un recetario escrito en LaTeX que se publica '
-        "como libro PDF y como sitio web.</p>\n"
+        f'        <p class="tagline">{SITE_DESCRIPTION}</p>\n'
         '        <p class="actions">\n'
         + "\n".join(actions)
         + "\n        </p>\n"
@@ -186,19 +393,58 @@ def build_index_body(recipes: list[Recipe], pdf_available: bool) -> str:
     )
 
 
-def build_index(recipes: list[Recipe], pdf_available: bool) -> None:
-    body = build_index_body(recipes, pdf_available)
-    template = (WEB_DIR / "index-template.html").read_text(encoding="utf-8")
-
-    pdf_link = f'<a href="{PDF_NAME}">Libro PDF</a>' if pdf_available else ""
-    document = (
-        template.replace("{{SITE_NAME}}", SITE_NAME)
-        .replace("{{REPO_URL}}", REPO_URL)
-        .replace("{{PDF_LINK}}", pdf_link)
-        .replace("{{BODY}}", body)
+def build_index(recipes: list[Recipe], layout: str, pdf_available: bool) -> None:
+    page = render_page(
+        layout,
+        title=f"{SITE_NAME} · Recetas",
+        lang="es",
+        description=SITE_DESCRIPTION,
+        body=build_index_body(recipes, pdf_available),
+        main_class="home",
+        footer=False,
+        pdf_available=pdf_available,
     )
+    write_text(OUT_DIR / "index.html", page)
 
-    (OUT_DIR / "index.html").write_text(document, encoding="utf-8")
+
+def build_404(layout: str, pdf_available: bool) -> None:
+    body = (
+        '      <section class="hero">\n'
+        '        <p class="eyebrow">404</p>\n'
+        "        <h1>Página no encontrada</h1>\n"
+        '        <p class="tagline">La receta que buscas no existe o se ha movido.</p>\n'
+        '        <p class="actions">\n'
+        f'          <a class="button" href="{BASE_PATH}index.html">Volver al recetario</a>\n'
+        "        </p>\n"
+        "      </section>"
+    )
+    page = render_page(
+        layout,
+        title=f"Página no encontrada · {SITE_NAME}",
+        lang="es",
+        description="La página solicitada no existe.",
+        body=body,
+        root=BASE_PATH,
+        main_class="home",
+        footer=False,
+        pdf_available=pdf_available,
+    )
+    write_text(OUT_DIR / "404.html", page)
+
+
+def build_sitemap(recipes: list[Recipe]) -> None:
+    urls = [f"{SITE_URL}/"] + [
+        f"{SITE_URL}/{recipe.output_name}" for recipe in recipes
+    ]
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    lines.extend(
+        f"  <url><loc>{xml.sax.saxutils.escape(url)}</loc></url>" for url in urls
+    )
+    lines.append("</urlset>")
+    write_text(OUT_DIR / "sitemap.xml", "\n".join(lines) + "\n")
 
 
 def copy_assets() -> None:
@@ -210,36 +456,50 @@ def copy_assets() -> None:
             shutil.copy2(path, destination)
 
 
-def main() -> None:
+def build_site() -> int:
     pandoc = find_pandoc()
 
     if not TEX_DIR.exists():
-        sys.exit(f"Recipe directory not found: {TEX_DIR}")
+        raise BuildError(f"recipe directory not found: {TEX_DIR}")
 
     recipes = included_recipes()
-    if not recipes:
-        sys.exit(f"No .tex recipes found in {TEX_DIR}")
+    layout = LAYOUT.read_text(encoding="utf-8")
 
     if OUT_DIR.exists():
         shutil.rmtree(OUT_DIR)
     OUT_DIR.mkdir(parents=True)
 
     shutil.copy2(WEB_DIR / "style.css", OUT_DIR / "style.css")
-    (OUT_DIR / ".nojekyll").write_text("", encoding="utf-8")
+    write_text(OUT_DIR / ".nojekyll", "")
     copy_assets()
 
     pdf_source = ROOT / "main.pdf"
     pdf_available = pdf_source.exists()
     if pdf_available:
         shutil.copy2(pdf_source, OUT_DIR / PDF_NAME)
+    else:
+        print(
+            "warning: main.pdf not found; building the site without the PDF link",
+            file=sys.stderr,
+        )
 
     for recipe in recipes:
-        convert_recipe(pandoc, recipe, pdf_available)
+        build_recipe_page(pandoc, recipe, layout, pdf_available)
 
-    build_index(recipes, pdf_available)
+    build_index(recipes, layout, pdf_available)
+    build_404(layout, pdf_available)
+    build_sitemap(recipes)
 
     pdf_note = f", plus {PDF_NAME}" if pdf_available else ""
     print(f"Built {len(recipes)} recipe page(s) into {OUT_DIR}{pdf_note}.")
+    return len(recipes)
+
+
+def main() -> None:
+    try:
+        build_site()
+    except BuildError as exc:
+        sys.exit(f"error: {exc}")
 
 
 if __name__ == "__main__":

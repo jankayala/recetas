@@ -1,3 +1,6 @@
+# Generated PDF (built locally and by CI, published as docs/recetas.pdf)
+main.pdf
+
 # LaTeX build artifacts
 *.aux
 *.log
@@ -13,7 +16,7 @@
 *.vrb
 *.run.xml
 
-# Generated website (built in CI and by scripts/build_web.py)
+# Generated website (built in CI and by scripts/build.py)
 /docs/
 
 # Python

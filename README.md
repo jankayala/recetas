@@ -1,93 +1,121 @@
 # Colección de recetas
 
-A small recipe book written in LaTeX. Each recipe is a normal `.tex` file in
-`TeX_files/` and is used twice:
+A recipe book written in LaTeX. Each recipe is a normal `.tex` file in
+`TeX_files/`, and the same source produces:
 
-- `main.tex` compiles every recipe into a printable PDF book (`main.pdf`).
-- `scripts/build_web.py` converts every recipe into its own HTML page and
-  builds a static site in `docs/`.
+- a printable PDF book (`main.pdf`)
+- a static website published to GitHub Pages
 
-A GitHub Actions workflow does both on every push to `main` and publishes the
-site (with the PDF) to GitHub Pages.
+The PDF and website are build artifacts and are not committed. The GitHub
+Actions workflow builds both on every push and pull request to validate them,
+and publishes the site (including the PDF) when `main` is updated.
 
 ## Layout
 
 ```text
-main.tex                     # PDF book entry point
+main.tex                     # book structure and included recipes
+preamble.tex                 # packages, title, author
 TeX_files/                   # one .tex file per recipe
-  aprikosenaugen.tex
-  salsa_macha.tex
 web/
-  template.html              # pandoc template for recipe pages
-  index-template.html        # shell for the recipe index
+  layout.html                # shared page shell for every HTML page
   style.css                  # site styling
 scripts/
+  build.py                   # one command for PDF and/or website
   build_web.py               # LaTeX -> static website
 .github/workflows/
-  pages.yml                  # build PDF + site, deploy to GitHub Pages
+  pages.yml                  # build on PRs, publish from main
 ```
 
-`docs/` and the LaTeX auxiliary files are generated and git-ignored.
+`main.pdf`, `docs/`, and the LaTeX auxiliary files are generated and ignored.
+
+## Building locally
+
+Requirements: a LaTeX distribution (MiKTeX or TeX Live), Python 3.9+, and
+[pandoc](https://pandoc.org/installing.html).
+
+```powershell
+python scripts/build.py             # build PDF and website
+python scripts/build.py --web-only  # website only, reusing an existing main.pdf
+python scripts/build.py --pdf-only  # PDF only
+python scripts/build.py --serve     # build, then preview at http://127.0.0.1:8000
+```
+
+The website is written to `docs/`; open `docs/index.html` or use `--serve`.
+Build the PDF before the website if you want the “Libro PDF” link to appear.
+
+Install pandoc with `winget install --id JohnMacFarlane.Pandoc` on Windows,
+`brew install pandoc` on macOS, or `sudo apt install pandoc` on Debian/Ubuntu.
 
 ## Adding a recipe
 
-1. Create a file in `TeX_files/`, for example `TeX_files/tortilla.tex`:
+1. Create `TeX_files/my_recipe.tex`:
 
    ```latex
-   % !TeX spellcheck = es_ES   % optional; sets <html lang="...">
-   \chapter{Tortilla de patatas}
+   % !TeX spellcheck = es_ES
+   % web-lang: es
+   % web-description: A short text for the index card and page metadata.
+   % web-tags: salsa, picante, mexicana
+   \chapter{Mi receta}
 
    \section*{Ingredientes}
 
    \begin{itemize}
-     \item 4 patatas
-     \item 6 huevos
-     \item Aceite de oliva
-     \item Sal
+     \item ...
    \end{itemize}
 
    \section*{Procedimiento}
 
-   Pelar y cortar las patatas. ...
+   ...
    ```
 
-2. Include it in `main.tex`, in the order in which it should appear:
+2. Add it to `main.tex` in the desired order:
 
    ```latex
-   \include{./TeX_files/tortilla}
+   \include{./TeX_files/my_recipe}
    ```
 
-   The website index uses the same order.
+3. Run `python scripts/build.py`, then commit and push.
 
-3. Preview locally (see below), then commit and push.
+### Metadata
 
-Use standard LaTeX constructs (`\chapter`, `\section*`, `itemize`, `enumerate`,
-`tabular`, math in `$...$`). The web build uses pandoc, so custom macros in the
-recipe body will not survive the conversion.
+The recipe title normally comes from `\chapter{...}`. These optional comments
+control the website:
 
-## Building locally
+| Comment | Purpose |
+| --- | --- |
+| `% web-lang: es` | HTML language; falls back to the `% !TeX spellcheck` value |
+| `% web-title: ...` | Override the chapter title in the website only |
+| `% web-description: ...` | Index-card text and `<meta name="description">` |
+| `% web-tags: a, b, c` | Comma-separated tags shown on the index card |
 
-Requirements: a LaTeX distribution (MiKTeX or TeX Live), Python 3, and
-[pandoc](https://pandoc.org/installing.html).
+Keep recipe bodies to standard LaTeX (`\chapter`, `\section*`, `itemize`,
+`enumerate`, `tabular`, math in `$...$`). The web build uses pandoc, so custom
+macros in a recipe body will not survive conversion.
 
-Build the PDF:
+### Validation
 
-```powershell
-latexmk -pdf main.tex
-```
+The web build refuses to run if:
 
-Build the website:
+- a file in `TeX_files/` is not included in `main.tex`
+- an `\include` in `main.tex` points to a missing file
+- a recipe does not contain exactly one `\chapter{...}`
+- two recipes have the same title
 
-```powershell
-python scripts/build_web.py   # python3 on macOS/Linux
-```
+This keeps the PDF and the website in sync. Language switches such as
+`\selectlanguage{english}` are ignored by pandoc, so they only affect the PDF.
 
-Then open `docs/index.html` in a browser. The script copies `main.pdf` to
-`docs/recetas.pdf`, so build the PDF first if you want the download link to
-appear.
+## Website output
 
-Install pandoc with `winget install --id JohnMacFarlane.Pandoc` on Windows,
-`brew install pandoc` on macOS, or `sudo apt install pandoc` on Debian/Ubuntu.
+`scripts/build_web.py` generates:
+
+- `index.html` with recipe cards, descriptions, and tags
+- one HTML page per recipe
+- `404.html` and `sitemap.xml`
+- `recetas.pdf`, copied from `main.pdf`
+
+Set `SITE_URL` to override the default `https://jankayala.github.io/recetas`
+used by the sitemap and the root-relative links on the 404 page. CI fills it
+from `actions/configure-pages`.
 
 ## Publishing to GitHub Pages
 
@@ -95,11 +123,12 @@ Install pandoc with `winget install --id JohnMacFarlane.Pandoc` on Windows,
 2. Open **Settings → Pages** and set **Source** to **GitHub Actions**.
 3. Push to `main` (or run the workflow manually from the **Actions** tab).
 
+Pull requests run the same PDF and website build but do not deploy.
+
 The site is published at `https://<user>.github.io/<repo>/`. The workflow
-uploads `docs/` as a Pages artifact, so the generated HTML is never committed.
+uploads `docs/` as a Pages artifact, so generated HTML is never committed.
 
 > **`Resource not accessible by integration`?** The workflow cannot create
 > the Pages site for you because `GITHUB_TOKEN` does not have admin
-> permissions. Enable Pages once in **Settings → Pages** (step 2 above), then
-> re-run the workflow. The workflow intentionally does not use
-> `enablement: true` for this reason.
+> permissions. Enable Pages once in **Settings → Pages**, then re-run the
+> workflow.

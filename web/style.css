@@ -316,6 +316,32 @@ tbody tr:hover {
   margin: 0;
 }
 
+.recipe-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.recipe-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+
+.recipe-tags span {
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-dark);
+  background: #f4ece0;
+  border-radius: 999px;
+  padding: 0.16rem 0.5rem;
+}
+
 .recipe-more {
   margin-top: auto;
   padding-top: 0.5rem;

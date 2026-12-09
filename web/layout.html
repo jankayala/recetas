@@ -1,12 +1,11 @@
 <!DOCTYPE html>
-<html$if(lang)$ lang="$lang$"$endif$>
+<html lang="{{LANG}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>$title$ · Colección de recetas</title>
-  $for(css)$
-  <link rel="stylesheet" href="$css$">
-  $endfor$
+  <title>{{TITLE}}</title>
+  <meta name="description" content="{{DESCRIPTION}}">
+  <link rel="stylesheet" href="{{ROOT}}style.css">
   <script>
     window.MathJax = {
       tex: {
@@ -16,27 +15,22 @@
     };
   </script>
   <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js"></script>
-  $for(header-includes)$
-  $header-includes$
-  $endfor$
 </head>
 <body>
   <div class="site">
     <header class="site-header">
-      <a class="brand" href="index.html">Colección de recetas</a>
+      <a class="brand" href="{{ROOT}}index.html">{{SITE_NAME}}</a>
       <nav class="site-nav">
-        $if(pdf)$<a href="$pdf$">Libro PDF</a>$endif$
-        $if(repo)$<a href="$repo$" rel="noopener">GitHub</a>$endif$
+        {{PDF_LINK}}
+        <a href="{{REPO_URL}}" rel="noopener">GitHub</a>
       </nav>
     </header>
 
-    <main>
-$body$
+    <main{{MAIN_CLASS}}>
+{{BODY}}
     </main>
 
-    <footer class="site-footer">
-      <a href="index.html">← Todas las recetas</a>
-    </footer>
+{{FOOTER}}
   </div>
 </body>
 </html>
